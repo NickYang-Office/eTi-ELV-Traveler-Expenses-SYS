@@ -1372,12 +1372,27 @@
 
     function matchVendorByKeyword(keyword, preferOffice = null) {
         if (!keyword) return null;
-        const cleanKey = keyword.trim();
+        // 清理括號、前後空白與常見干擾詞
+        let cleanKey = keyword.replace(/[()（）【】\[\]]/g, '').trim();
         if (!cleanKey) return null;
 
+        // 1. 完整名稱比對
         let exact = vendorsDB.find(v => v.name === cleanKey);
         if (exact) return exact;
 
+        // 2. 處理「追蹤查核-桃園」「現場勘查-新北」等簡寫
+        if (cleanKey.includes('追蹤') || cleanKey.includes('查核') || cleanKey.includes('勘查')) {
+            const cityPart = cleanKey.replace(/^(追蹤查核|追蹤|現場勘查|勘查|查核)[、\-－:：\s]*/, '').trim();
+            if (cityPart) {
+                const trackMatch = vendorsDB.find(v =>
+                    v.name.includes('追蹤查核') &&
+                    (v.city === cityPart || v.city.includes(cityPart) || v.name.endsWith('-' + cityPart))
+                );
+                if (trackMatch) return trackMatch;
+            }
+        }
+
+        // 3. 一般關鍵字模糊比對（長度 >= 2）
         if (cleanKey.length >= 2) {
             if (preferOffice) {
                 let officeMatch = vendorsDB.find(v => v.office === preferOffice && v.name.includes(cleanKey));
@@ -1727,7 +1742,13 @@
 
     function normalizeDateString(rawDateStr) {
         const currentYear = new Date().getFullYear();
-        let cleaned = rawDateStr.replace(/[年月]/g, '/').replace(/日/g, '').replace(/-/g, '/').trim();
+        let cleaned = rawDateStr
+            .replace(/／/g, '/')
+            .replace(/－/g, '-')
+            .replace(/[年月]/g, '/')
+            .replace(/日/g, '')
+            .replace(/[\-\.]/g, '/')
+            .trim();
         let parts = cleaned.split('/').filter(Boolean);
         if (parts.length === 2) {
             let m = parts[0].padStart(2, '0');
@@ -1744,6 +1765,7 @@
 
     function parseScheduleText(clearExisting = false) {
         const text = document.getElementById('smartParseTextarea').value.trim();
+        const msgEl = document.getElementById('parseResultMsg');
         if (!text) {
             alert("請先貼上行程文字！");
             return;
@@ -1753,34 +1775,58 @@
         const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
         let parsedDays = [];
         let currentDayObj = null;
+        let unrecognizedTokens = [];
 
-        const dateRegex = /(\d{2,4}[\/\-年])?\d{1,2}[\/\-月]\d{1,2}日?/;
+        // 支援 /, -, ., 年/月/日 以及全形 ／, －
+        const dateRegex = /(\d{2,4}[\/／\-－\.年])?\d{1,2}[\/／\-－\.月]\d{1,2}日?/;
 
         lines.forEach(line => {
-            const dateMatch = line.match(dateRegex);
+            // 先忽略星期括號如 (一) (二) (五) 星期三 週四
+            let workingLine = line.replace(/[\(（](?:星期|週|禮拜)?[一二三四五六日天][\)）]/g, ' ');
+
+            const dateMatch = workingLine.match(dateRegex);
             if (dateMatch) {
                 const dateStr = normalizeDateString(dateMatch[0]);
                 currentDayObj = { date: dateStr, applicants: [], vendors: [] };
                 parsedDays.push(currentDayObj);
-                line = line.replace(dateMatch[0], '').trim();
+                workingLine = workingLine.replace(dateMatch[0], ' ').trim();
             } else if (!currentDayObj) {
                 currentDayObj = { date: new Date().toISOString().split('T')[0], applicants: [], vendors: [] };
                 parsedDays.push(currentDayObj);
             }
 
-            const tokens = line.split(/[：:、，,;\s｜|\t]+/).map(t => t.trim()).filter(Boolean);
+            // 支援更多分隔符號：冒號、頓號、逗號、分號(全/半形)、空白、斜線(全/半形)、直線、括號、加號
+            const tokens = workingLine
+                .split(/[：:、，,；;\s｜|\/／\+＋\(\)（）【】\[\]\t]+/)
+                .map(t => t.trim())
+                .filter(Boolean);
+
             tokens.forEach(token => {
-                const matchedApp = applicantsDB.find(a => a === token || token.includes(a));
-                if (matchedApp) {
-                    if (!currentDayObj.applicants.includes(matchedApp)) {
-                        currentDayObj.applicants.push(matchedApp);
+                // 先檢查是否包含人名，並從該段文字移除人名後，繼續比對剩餘字是否為廠商
+                let remainder = token;
+                let matchedAny = false;
+
+                applicantsDB.forEach(app => {
+                    if (remainder.includes(app)) {
+                        if (!currentDayObj.applicants.includes(app)) {
+                            currentDayObj.applicants.push(app);
+                        }
+                        addApplicant(app, true);
+                        remainder = remainder.replace(app, '').trim();
+                        matchedAny = true;
                     }
-                    addApplicant(matchedApp, true);
-                    return;
-                }
-                const matchedVendor = matchVendorByKeyword(token, origin);
-                if (matchedVendor) {
-                    currentDayObj.vendors.push(matchedVendor.name);
+                });
+
+                if (remainder) {
+                    const matchedVendor = matchVendorByKeyword(remainder, origin);
+                    if (matchedVendor) {
+                        currentDayObj.vendors.push(matchedVendor.name);
+                        matchedAny = true;
+                    } else if (!matchedAny && remainder.length >= 2) {
+                        // 忽略純縣市前綴標籤（例如單獨被拆出來的「新竹」「新北」）
+                        const isCityOnly = /^(台北|新北|基隆|桃園|新竹|苗栗|台中|彰化|南投|宜蘭|雲林|嘉義|台南|高雄|屏東|花蓮|台東)(市|縣)?$/.test(remainder);
+                        if (!isCityOnly) unrecognizedTokens.push(remainder);
+                    }
                 }
             });
         });
@@ -1788,7 +1834,8 @@
         parsedDays = parsedDays.filter(d => d.vendors.length > 0 || d.applicants.length > 0);
 
         if (parsedDays.length === 0) {
-            alert("未能從文字中辨識出有效的日期或廠商名稱，請確認格式或廠商關鍵字！");
+            msgEl.className = "mt-2 text-xs text-red-700 bg-red-50 p-2 rounded border border-red-200 block";
+            msgEl.innerHTML = `<i class="fas fa-exclamation-triangle mr-1"></i>未能辨識出有效的人員或廠商。${unrecognizedTokens.length > 0 ? `未匹配的關鍵字：<strong>${unrecognizedTokens.join('、')}</strong>` : '請確認文字是否包含系統內的廠商簡稱。'}`;
             return;
         }
 
@@ -1808,9 +1855,12 @@
 
         recalculateAll();
 
-        const msgEl = document.getElementById('parseResultMsg');
+        const warnHtml = unrecognizedTokens.length > 0
+            ? `<div class="mt-1 text-amber-700"><i class="fas fa-info-circle mr-1"></i>以下文字未在資料庫中找到對應廠商（已略過）：${[...new Set(unrecognizedTokens)].join('、')}</div>`
+            : '';
+
         msgEl.className = "mt-2 text-xs text-green-700 bg-green-50 p-2 rounded border border-green-200 block";
-        msgEl.innerHTML = `<i class="fas fa-check-circle mr-1"></i>成功解析並匯入 <strong>${parsedDays.length}</strong> 天行程！`;
+        msgEl.innerHTML = `<i class="fas fa-check-circle mr-1"></i>成功解析並匯入 <strong>${parsedDays.length}</strong> 天行程！${warnHtml}`;
     }
 
     function serializeWorkspaceState() {
