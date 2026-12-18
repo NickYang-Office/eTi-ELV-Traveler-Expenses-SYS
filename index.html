@@ -3,13 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>廢車組人員差旅費用檢核系統 (v1.1.3)</title>
+    <title>廢車組人員差旅費用試算系統 (v1.1.4)</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Font Awesome -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    <!-- SheetJS (Excel 匯出核心) -->
-    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    <!-- ExcelJS (支援完整樣式、框線、字型與公式的 Excel 匯出引擎) -->
+    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
     
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap');
@@ -82,7 +82,7 @@
     <!-- 網頁標題 -->
     <div class="mb-6 text-center">
         <h1 class="text-2xl sm:text-3xl font-bold text-gray-800">
-            <i class="fas fa-car-crash text-blue-600 mr-2"></i>廢車組人員差旅費用檢核系統 <span class="text-sm font-normal bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full align-middle">v1.1.3</span>
+            <i class="fas fa-car-crash text-blue-600 mr-2"></i>廢車組人員差旅費用試算系統 <span class="text-sm font-normal bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full align-middle">v1.1.4</span>
         </h1>
         <p class="text-gray-500 text-sm mt-1">智慧行程解析・相鄰加場防呆・一鍵分攤・多分頁 Excel 報表</p>
     </div>
@@ -167,7 +167,7 @@
             <p class="text-xs text-gray-600 mb-2">
                 請貼上包含「<strong>日期</strong>」、「<strong>人員姓名</strong>（選填）」與「<strong>廠商名稱或簡稱</strong>」的文字。系統會自動比對廠商庫、新增申請人並建立對應日期卡片：
             </p>
-            <textarea id="smartParseTextarea" rows="4" class="input-field font-mono text-sm mb-3 bg-amber-50/40" placeholder="範例格式：&#10;10/20 張榮村、林哲生：信捷、宏泰、萬新&#10;10/21 張榮村、張浩熏：發輝、炬田、&#10;2026-10-22 林哲生：追蹤查核-桃園、三億企業社"></textarea>
+            <textarea id="smartParseTextarea" rows="4" class="input-field font-mono text-sm mb-3 bg-amber-50/40" placeholder="範例格式：&#10;10/20 張榮村、林哲生：信捷、宏泰、萬新&#10;10/21 張榮村、張浩熏：發輝、炬田、艾沙&#10;2026-10-22 林哲生：追蹤查核-桃園、三億企業社"></textarea>
             <div class="flex flex-wrap justify-between items-center gap-2">
                 <button onclick="fillSampleParseText()" class="btn btn-outline text-xs py-1.5">
                     <i class="fas fa-lightbulb text-amber-500 mr-1"></i>載入範例文字測試
@@ -420,6 +420,9 @@
         { "name": "合全環保企業社", "city": "新北", "office": "新北", "cost": 300 },
         { "name": "釧合企業有限公司", "city": "新北", "office": "新北", "cost": 300 },
         { "name": "俊陽伸環保有限公司", "city": "新北", "office": "新北", "cost": 300 },
+        { "name": "艾沙國際有限公司", "city": "桃園", "office": "新北", "cost": 650 },
+        { "name": "永欣資源回收有限公司", "city": "桃園觀音大園", "office": "新北", "cost": 900 },
+        { "name": "正盛環保有限公司", "city": "桃園觀音大園", "office": "新北", "cost": 900 },
         { "name": "家泰有限公司", "city": "桃園", "office": "新北", "cost": 650 },
         { "name": "新公鋼鐵有限公司", "city": "桃園", "office": "新北", "cost": 650 },
         { "name": "三億企業社", "city": "桃園", "office": "新北", "cost": 650 },
@@ -440,9 +443,6 @@
         { "name": "灃利汽材企業有限公司", "city": "桃園觀音大園", "office": "新北", "cost": 900 },
         { "name": "佑運環保社", "city": "桃園", "office": "新北", "cost": 650 },
         { "name": "三權企業社", "city": "桃園", "office": "新北", "cost": 650 },
-        { "name": "艾沙國際有限公司", "city": "桃園", "office": "新北", "cost": 650 },
-        { "name": "永欣資源回收有限公司", "city": "桃園觀音大園", "office": "新北", "cost": 900 },
-        { "name": "正盛環保有限公司", "city": "桃園觀音大園", "office": "新北", "cost": 900 },
         { "name": "長興企業社", "city": "新竹", "office": "新北", "cost": 1100 },
         { "name": "宏田鋼鐵有限公司", "city": "新竹", "office": "新北", "cost": 1100 },
         { "name": "泰夌企業有限公司", "city": "新竹", "office": "新北", "cost": 1100 },
@@ -520,12 +520,29 @@
     let applicantsDB = JSON.parse(localStorage.getItem('applicantsDB')) || [...defaultApplicantsDB];
     let exclusionGroups = JSON.parse(localStorage.getItem('exclusionGroupsDB')) || JSON.parse(JSON.stringify(defaultExclusionGroups));
 
-    // 修復: 確保舊版快取的資料能自動同步新的修改，避免用戶更新程式後沒讀到新規則
+    // 自動同步新版廠商、人員與相鄰群組規則至舊有快取
     (function syncVersionUpdates() {
-        if (!vendorsDB.some(v => v.name === "艾沙國際有限公司")) {
-            vendorsDB.unshift({ "name": "艾沙國際有限公司", "city": "桃園", "office": "新北", "cost": 650 });
+        let vendorUpdated = false;
+        const requiredVendors = [
+            { "name": "艾沙國際有限公司", "city": "桃園", "office": "新北", "cost": 650 },
+            { "name": "永欣資源回收有限公司", "city": "桃園觀音大園", "office": "新北", "cost": 900 },
+            { "name": "正盛環保有限公司", "city": "桃園觀音大園", "office": "新北", "cost": 900 }
+        ];
+
+        requiredVendors.forEach(rv => {
+            const idx = vendorsDB.findIndex(v => v.name === rv.name);
+            if (idx === -1) {
+                vendorsDB.unshift(rv);
+                vendorUpdated = true;
+            } else if (vendorsDB[idx].city !== rv.city || vendorsDB[idx].office !== rv.office || vendorsDB[idx].cost !== rv.cost) {
+                vendorsDB[idx] = rv;
+                vendorUpdated = true;
+            }
+        });
+        if (vendorUpdated) {
             localStorage.setItem('vendorsDB', JSON.stringify(vendorsDB));
         }
+
         if (!applicantsDB.includes("張浩熏")) {
             applicantsDB.push("張浩熏");
             localStorage.setItem('applicantsDB', JSON.stringify(applicantsDB));
@@ -564,6 +581,8 @@
         }
         addDay();
     };
+
+    function handleEnter(e) { if (e.key === 'Enter') addApplicant(); }
 
     function onOfficeChange() {
         const office = document.getElementById('originOffice').value;
@@ -630,96 +649,111 @@
         recalculateAll();
     }
 
-    // --- Excel 多分頁匯出 ---
-    function exportToExcel() {
-        if (typeof XLSX === 'undefined') {
-            alert("Excel 匯出引擎載入中，請確保網路連線或稍後再試。");
+    // 將當日廠商清單轉成範本格式，例如：(新竹)聯華/旺亨/長興
+    function formatVendorsForTemplate(vendorList) {
+        if (!vendorList || vendorList.length === 0) return "無廠商";
+        const grouped = {};
+        vendorList.forEach(v => {
+            const city = (v.city || "其他").replace(/市|縣/g, "");
+            const shortName = v.name
+                .replace(/(股份有限公司|有限公司|企業社|企業行|企業商行|工程有限公司|環保工程有限公司|廢棄物回收有限公司|清除股份有限公司|資源回收行|汽車材料行|汽車材料有限公司|機車材料行|五金企業行|保修廠|實業有限公司|回收有限公司|貿易有限公司)$/g, "")
+                .replace(/-.*$/, "")
+                .trim() || v.name;
+            if (!grouped[city]) grouped[city] = [];
+            grouped[city].push(shortName);
+        });
+        return Object.entries(grouped)
+            .map(([city, names]) => `(${city})${names.join("/")}`)
+            .join("/");
+    }
+
+    // Excel 匯出 (ExcelJS 完整套用「差旅費申報明細表.xlsx」樣式與公式)
+    async function exportToExcel() {
+        if (typeof ExcelJS === 'undefined') {
+            alert("ExcelJS 匯出引擎載入中，請確認網路連線或稍後再試。");
+            return;
+        }
+        if (applicants.length === 0) {
+            alert("目前沒有申請人資料，請先新增人員後再匯出！");
             return;
         }
 
         const origin = document.getElementById('originOffice').value;
-        const projName = document.getElementById('currentProjectName').value.trim() || '廢車組差旅費試算';
-        
-        // 【分頁1】總表
-        const wsSummaryData = [
-            ["廢車組專案人員差旅費用申報明細表", "", "", "", ""],
-            [`專案名稱：${projName}`, "", `出發辦公室：${origin}辦公室`, "", `製表日期：${new Date().toISOString().split('T')[0]}`],
-            [""],
-            ["申請人姓名", "出勤天數", "差旅費總和", "文件寄送費", "應申報總額"]
-        ];
-        
-        const summaryRows = document.querySelectorAll('#summaryTableBody tr');
-        summaryRows.forEach(tr => {
-            const tds = tr.querySelectorAll('td');
-            if (tds.length === 5) {
-                wsSummaryData.push([
-                    tds[0].innerText.trim(),
-                    tds[1].innerText.trim(),
-                    tds[2].innerText.trim(),
-                    tds[3].innerText.replace('+', '').trim(),
-                    tds[4].innerText.trim()
-                ]);
-            }
-        });
+        const regionLabel = origin === '台中' ? '中區' : '北區';
+        const originLabel = `${origin}辦公室`;
+        const projName = document.getElementById('currentProjectName').value.trim() || '廢車組差旅費申報';
+        const defaultDocFee = parseInt(document.getElementById('docFeeInput').value) || 0;
+        const todayStr = new Date().toISOString().split('T')[0];
 
-        wsSummaryData.push([
-            "總計",
-            "",
-            document.getElementById('summaryTravelSum').innerText,
-            document.getElementById('summaryDocSum').innerText,
-            document.getElementById('summaryGrandSum').innerText
-        ]);
-        
-        wsSummaryData.push([""]); wsSummaryData.push([""]);
-        wsSummaryData.push(["申請人簽章", "專案負責人", "部門主管", "財務／核准", ""]);
-        wsSummaryData.push(["", "", "", "", ""]);
-        wsSummaryData.push(["", "", "", "", ""]);
+        // 共用樣式定義
+        const thinSide = { style: 'thin', color: { argb: 'FF000000' } };
+        const allThinBorder = { top: thinSide, left: thinSide, bottom: thinSide, right: thinSide };
+        const headerFill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E1F2' } }; // 淡藍灰底色
+        const sectionFill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2F2F2' } }; // 淡灰底色
+        const totalFill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } }; // 淡黃總計底色
+        const currencyFmt = '#,##0';
 
-        // 【分頁2】每日行程明細
-        const wsDailyData = [
-            ["日期", "當日共乘數", "廠商清單", "總場數", "相鄰扣除", "有效加場", "最高基礎費", "加場總額", "出勤人員", "基礎費領取", "加場費領取", "當日小計"]
-        ];
+        const baseFont = (size = 12, bold = false) => ({ name: '標楷體', size, bold, color: { argb: 'FF000000' } });
+        const centerAlign = (wrapText = false) => ({ horizontal: 'center', vertical: 'middle', wrapText });
+        const leftAlign = (wrapText = false) => ({ horizontal: 'left', vertical: 'middle', wrapText });
 
-        const days = document.querySelectorAll('.day-wrapper');
-        let individualData = {};
-        applicants.forEach(app => individualData[app] = { rows: [] });
+        const applyStyle = (cell, { font, fill, border, alignment, numFmt } = {}) => {
+            if (font) cell.font = font;
+            if (fill) cell.fill = fill;
+            if (border) cell.border = border;
+            if (alignment) cell.alignment = alignment;
+            if (numFmt) cell.numFmt = numFmt;
+        };
 
-        days.forEach(day => {
+        const wb = new ExcelJS.Workbook();
+        wb.creator = '廢車組人員差旅費用試算系統';
+        wb.created = new Date();
+
+        // 1. 收集每日行程與個人明細資料
+        const dailyRows = [];
+        const individualData = {};
+        applicants.forEach(app => { individualData[app] = []; });
+
+        document.querySelectorAll('.day-wrapper').forEach(day => {
             const dayId = day.id;
             const dateVal = day.querySelector('.day-date-input').value;
-            const carpoolVal = day.querySelector('.day-carpool-input').value;
+            const carpoolVal = parseInt(day.querySelector('.day-carpool-input').value) || 1;
             const baseRaw = document.getElementById(`${dayId}-baseRaw`).innerText;
             const totalStops = document.getElementById(`${dayId}-totalStops`).innerText;
             const deductCount = document.getElementById(`${dayId}-deductCount`).innerText;
-            const extraCount = document.getElementById(`${dayId}-extraCount`).innerText;
+            const extraCount = parseInt(document.getElementById(`${dayId}-extraCount`).innerText) || 0;
             const extraRaw = document.getElementById(`${dayId}-extraRaw`).innerText;
 
-            const vendorInputs = day.querySelectorAll('.vendor-input');
-            let vendorStrList = [];
-            vendorInputs.forEach(inp => {
-                if (inp.value.trim()) {
+            const vendorObjs = [];
+            const vendorStrList = [];
+            day.querySelectorAll('.vendor-input').forEach(inp => {
+                const vName = inp.value.trim();
+                if (vName) {
                     const row = inp.closest('div[id^="row-"]');
                     const city = row.querySelector('.city-display').value;
                     const cost = row.querySelector('.cost-display').value;
-                    vendorStrList.push(`${inp.value.trim()}(${city}/$${cost})`);
+                    vendorObjs.push({ name: vName, city, cost });
+                    vendorStrList.push(`${vName}(${city}/$${cost})`);
                 }
             });
             const vendorJoined = vendorStrList.join(" -> ") || "無廠商";
-            const vendorNamesOnly = vendorStrList.map(v => v.split('(')[0]).join('、') || "無廠商";
+            const formattedVendors = formatVendorsForTemplate(vendorObjs);
 
             const appRows = day.querySelectorAll(`#${dayId}-applicantTable tr`);
             if (appRows.length === 0) {
-                wsDailyData.push([dateVal, carpoolVal, vendorJoined, totalStops, deductCount, extraCount, baseRaw, extraRaw, "無出勤人員", "-", "-", "$0"]);
+                dailyRows.push([dateVal, carpoolVal, vendorJoined, totalStops, deductCount, extraCount, baseRaw, extraRaw, "無出勤人員", "-", "-", 0]);
             } else {
                 appRows.forEach((tr, idx) => {
                     const appName = tr.getAttribute('data-name');
                     const baseSel = tr.querySelector('.base-mode-select');
                     const extraSel = tr.querySelector('.extra-mode-select');
+                    const baseMode = baseSel.value;
+                    const extraMode = extraSel.value;
                     const baseText = baseSel.options[baseSel.selectedIndex].text;
                     const extraText = extraSel.options[extraSel.selectedIndex].text;
-                    const subTotal = tr.querySelector('.total-cell').innerText;
+                    const subTotalNum = parseInt(tr.querySelector('.total-cell').innerText.replace(/[^\d]/g, '')) || 0;
 
-                    wsDailyData.push([
+                    dailyRows.push([
                         idx === 0 ? dateVal : "",
                         idx === 0 ? carpoolVal : "",
                         idx === 0 ? vendorJoined : "",
@@ -729,61 +763,342 @@
                         idx === 0 ? baseRaw : "",
                         idx === 0 ? extraRaw : "",
                         appName,
-                        baseText.split(' ')[0], 
+                        baseText.split(' ')[0],
                         extraText.split(' ')[0],
-                        subTotal
+                        subTotalNum
                     ]);
 
-                    if(individualData[appName]) {
-                        let bValMatch = baseText.match(/\$?(\d+)/);
-                        let eValMatch = extraText.match(/\$?(\d+)/);
-                        let bVal = bValMatch ? bValMatch[1] : 0;
-                        let eVal = eValMatch ? eValMatch[1] : 0;
-                        
-                        individualData[appName].rows.push([
-                            dateVal, vendorNamesOnly, `$${bVal}`, `$${eVal}`, subTotal
-                        ]);
+                    if (individualData[appName] && vendorObjs.length > 0) {
+                        const baseLabel = baseMode === 'full' ? `基礎${baseRaw}(全額)` : baseMode === 'split' ? `基礎${baseRaw}/${carpoolVal}` : '基礎$0';
+                        const extraLabel = extraCount > 0
+                            ? (extraMode === 'full' ? `加場${extraRaw}(全額)` : extraMode === 'split' ? `加場${extraRaw}/${carpoolVal}` : '加場$0')
+                            : '';
+                        const formulaNote = extraLabel ? `${baseLabel}+${extraLabel}` : baseLabel;
+                        const tripType = baseMode === 'split' ? '單程' : (baseMode === 'full' ? '雙程' : '');
+                        const extraTextLabel = extraCount > 0 ? `加場${extraCount}場` : '';
+
+                        individualData[appName].push({
+                            date: dateVal,
+                            region: regionLabel,
+                            origin: originLabel,
+                            vendors: formattedVendors,
+                            formulaNote,
+                            amount: subTotalNum,
+                            tripType,
+                            extraLabel: extraTextLabel
+                        });
                     }
                 });
             }
         });
 
-        // 【分頁3】各別人員對帳單
-        const wsIndData = [];
-        applicants.forEach(app => {
-            wsIndData.push([`【${app}】個人差旅出勤與費用對帳單`]);
-            wsIndData.push(["日期", "出勤廠商", "基礎費(應得)", "加場費(應得)", "當日小計"]);
-            
-            let totalTravel = 0;
-            individualData[app].rows.forEach(r => {
-                wsIndData.push(r);
-                totalTravel += parseInt(r[4].replace(/[^\d]/g, '')) || 0;
-            });
-            
-            // 修復: 確保讀取 boolean 狀態，若 undefined 則視同 true (與 UI 計算同步)
-            const isDocChecked = applicantDocFeeEnabled[app] !== false;
-            const docFee = isDocChecked ? (parseInt(document.getElementById('docFeeInput').value) || 0) : 0;
-            
-            wsIndData.push(["", "", "", "差旅費小計", `$${totalTravel.toLocaleString()}`]);
-            wsIndData.push(["", "", "", "文件寄送費", `$${docFee.toLocaleString()}`]);
-            wsIndData.push(["", "", "", "應申報總計", `$${(totalTravel + docFee).toLocaleString()}`]);
-            wsIndData.push([""]); wsIndData.push([""]); 
+        // 2. 分頁 1：【總表】
+        const wsSummary = wb.addWorksheet('總表');
+        wsSummary.columns = [
+            { width: 18 }, { width: 13 }, { width: 16 }, { width: 16 }, { width: 16 }
+        ];
+        wsSummary.mergeCells('A1:E1');
+        wsSummary.getCell('A1').value = '毅泰管理顧問股份有限公司';
+        applyStyle(wsSummary.getCell('A1'), { font: baseFont(16, true), alignment: centerAlign() });
+        wsSummary.getRow(1).height = 24;
+
+        wsSummary.mergeCells('A2:E2');
+        wsSummary.getCell('A2').value = `差旅費申報總表（${projName}）`;
+        applyStyle(wsSummary.getCell('A2'), { font: baseFont(14, true), alignment: centerAlign() });
+        wsSummary.getRow(2).height = 22;
+
+        wsSummary.getCell('A3').value = `出發辦公室：${originLabel}`;
+        wsSummary.getCell('C3').value = '專案分類：廢機動車輛';
+        wsSummary.getCell('E3').value = `製表日期：${todayStr}`;
+        ['A3', 'C3', 'E3'].forEach(addr => applyStyle(wsSummary.getCell(addr), { font: baseFont(11), alignment: centerAlign() }));
+        wsSummary.getRow(3).height = 22;
+
+        const sumHeaderRow = wsSummary.getRow(5);
+        sumHeaderRow.values = ['申請人姓名', '出勤天數', '差旅費總和', '文件寄送費', '應申報總額'];
+        sumHeaderRow.height = 22;
+        sumHeaderRow.eachCell({ includeEmpty: true }, (cell, colNum) => {
+            if (colNum <= 5) applyStyle(cell, { font: baseFont(12, true), fill: headerFill, border: allThinBorder, alignment: centerAlign() });
         });
 
-        const wb = XLSX.utils.book_new();
-        const ws1 = XLSX.utils.aoa_to_sheet(wsSummaryData);
-        const ws2 = XLSX.utils.aoa_to_sheet(wsDailyData);
-        const ws3 = XLSX.utils.aoa_to_sheet(wsIndData);
+        let curSumRow = 6;
+        document.querySelectorAll('#summaryTableBody tr').forEach(tr => {
+            const tds = tr.querySelectorAll('td');
+            if (tds.length === 5) {
+                const r = wsSummary.getRow(curSumRow);
+                r.values = [
+                    tds[0].innerText.trim(),
+                    tds[1].innerText.trim(),
+                    parseInt(tds[2].innerText.replace(/[^\d]/g, '')) || 0,
+                    parseInt(tds[3].innerText.replace(/[^\d]/g, '')) || 0,
+                    parseInt(tds[4].innerText.replace(/[^\d]/g, '')) || 0
+                ];
+                r.height = 20;
+                for (let c = 1; c <= 5; c++) {
+                    applyStyle(r.getCell(c), {
+                        font: baseFont(12, c === 5),
+                        border: allThinBorder,
+                        alignment: centerAlign(),
+                        numFmt: c >= 3 ? currencyFmt : undefined
+                    });
+                }
+                curSumRow++;
+            }
+        });
 
-        ws1['!cols'] = [{wch: 15}, {wch: 12}, {wch: 15}, {wch: 15}, {wch: 15}];
-        ws2['!cols'] = [{wch: 12}, {wch: 10}, {wch: 40}, {wch: 8}, {wch: 8}, {wch: 8}, {wch: 12}, {wch: 10}, {wch: 10}, {wch: 12}, {wch: 12}, {wch: 12}];
-        ws3['!cols'] = [{wch: 12}, {wch: 40}, {wch: 15}, {wch: 15}, {wch: 15}];
+        const sumTotalRow = wsSummary.getRow(curSumRow);
+        sumTotalRow.values = [
+            '總計', '',
+            { formula: `SUM(C6:C${curSumRow - 1})` },
+            { formula: `SUM(D6:D${curSumRow - 1})` },
+            { formula: `SUM(E6:E${curSumRow - 1})` }
+        ];
+        wsSummary.mergeCells(`A${curSumRow}:B${curSumRow}`);
+        sumTotalRow.height = 23;
+        for (let c = 1; c <= 5; c++) {
+            applyStyle(sumTotalRow.getCell(c), {
+                font: baseFont(13, true),
+                fill: totalFill,
+                border: allThinBorder,
+                alignment: centerAlign(),
+                numFmt: c >= 3 ? currencyFmt : undefined
+            });
+        }
 
-        XLSX.utils.book_append_sheet(wb, ws1, "總表與簽核單");
-        XLSX.utils.book_append_sheet(wb, ws2, "每日行程明細");
-        XLSX.utils.book_append_sheet(wb, ws3, "個人對帳單");
+        // 3. 分頁 2~N：【每位申請人獨立申報明細表】（完全套用範本樣式）
+        applicants.forEach(app => {
+            const safeSheetName = app.replace(/[\\/?*[\]:]/g, "").slice(0, 31) || "未命名";
+            const ws = wb.addWorksheet(safeSheetName);
+            ws.pageSetup = { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 1 };
 
-        XLSX.writeFile(wb, `${projName}_${new Date().toISOString().split('T')[0]}.xlsx`);
+            ws.columns = [
+                { width: 12 },   // A 項次
+                { width: 13.5 }, // B 日期
+                { width: 10 },   // C 區域
+                { width: 12 },   // D 出發點
+                { width: 36 },   // E 回收業
+                { width: 24 },   // F 公式
+                { width: 14 },   // G 核定差旅費
+                { width: 14 },   // H 差旅費(免稅)
+                { width: 14 },   // I 加班費(免稅)
+                { width: 12.5 }, // J 單程/雙程
+                { width: 12.5 }  // K 加場次
+            ];
+
+            ws.mergeCells('A1:K1');
+            ws.getCell('A1').value = '毅泰管理顧問股份有限公司';
+            applyStyle(ws.getCell('A1'), { font: baseFont(16, true), alignment: centerAlign() });
+            ws.getRow(1).height = 24;
+
+            ws.mergeCells('A2:K2');
+            ws.getCell('A2').value = '差旅費申報明細表';
+            applyStyle(ws.getCell('A2'), { font: baseFont(16, true), alignment: centerAlign() });
+            ws.getRow(2).height = 24;
+
+            ws.getRow(3).height = 27;
+            ws.getCell('A3').value = '申請人';
+            applyStyle(ws.getCell('A3'), { font: baseFont(12, true), fill: headerFill, alignment: centerAlign() });
+            ws.getCell('B3').value = app;
+            applyStyle(ws.getCell('B3'), { font: baseFont(12), alignment: centerAlign(), border: { bottom: thinSide } });
+            ws.getCell('H3').value = '專案分類';
+            applyStyle(ws.getCell('H3'), { font: baseFont(12, true), fill: headerFill, alignment: centerAlign() });
+            ws.mergeCells('I3:J3');
+            ws.getCell('I3').value = '廢機動車輛';
+            applyStyle(ws.getCell('I3'), { font: baseFont(12), alignment: centerAlign(), border: { bottom: thinSide } });
+            applyStyle(ws.getCell('J3'), { border: { bottom: thinSide } });
+
+            const r4 = ws.getRow(4);
+            r4.values = ['項次', '日期', '區域', '出發點', '回收業', '公式', '核定差旅費', '差旅費(免稅)', '加班費(免稅)', '單程/雙程', '加場次'];
+            r4.height = 22;
+            for (let c = 1; c <= 11; c++) {
+                applyStyle(r4.getCell(c), { font: baseFont(12, true), fill: headerFill, border: allThinBorder, alignment: centerAlign(true) });
+            }
+
+            const r5 = ws.getRow(5);
+            r5.height = 20;
+            r5.getCell(1).value = '一般情形';
+            for (let c = 1; c <= 11; c++) {
+                applyStyle(r5.getCell(c), { font: baseFont(12, c === 1), fill: sectionFill, border: allThinBorder, alignment: centerAlign() });
+            }
+
+            const records = individualData[app] || [];
+            const rowCount = Math.max(records.length, 15);
+            const firstDataRow = 6;
+            const lastDataRow = firstDataRow + rowCount - 1;
+
+            for (let i = 0; i < rowCount; i++) {
+                const rowNum = firstDataRow + i;
+                const row = ws.getRow(rowNum);
+                const rec = records[i];
+                row.height = 20;
+
+                row.getCell(1).value = i + 1;
+                row.getCell(2).value = rec ? rec.date : '';
+                row.getCell(3).value = rec ? rec.region : '';
+                row.getCell(4).value = rec ? rec.origin : '';
+                row.getCell(5).value = rec ? rec.vendors : '';
+                row.getCell(6).value = rec ? rec.formulaNote : '';
+                row.getCell(7).value = rec ? rec.amount : null;
+                row.getCell(8).value = { formula: `IF(G${rowNum}>600,600,G${rowNum})` };
+                row.getCell(9).value = { formula: `G${rowNum}-H${rowNum}` };
+                row.getCell(10).value = rec ? rec.tripType : '';
+                row.getCell(11).value = rec ? rec.extraLabel : '';
+
+                for (let c = 1; c <= 11; c++) {
+                    applyStyle(row.getCell(c), {
+                        font: baseFont(c === 6 ? 10 : 12),
+                        border: allThinBorder,
+                        alignment: (c === 5 || c === 6) ? leftAlign(true) : centerAlign(),
+                        numFmt: (c >= 7 && c <= 9) ? currencyFmt : undefined
+                    });
+                }
+            }
+
+            const subtotalRowNum = lastDataRow + 1;
+            const subRow = ws.getRow(subtotalRowNum);
+            subRow.height = 21;
+            subRow.getCell(1).value = '小計';
+            subRow.getCell(7).value = { formula: `SUM(G${firstDataRow}:G${lastDataRow})` };
+            subRow.getCell(8).value = { formula: `SUM(H${firstDataRow}:H${lastDataRow})` };
+            subRow.getCell(9).value = { formula: `SUM(I${firstDataRow}:I${lastDataRow})` };
+            for (let c = 1; c <= 11; c++) {
+                applyStyle(subRow.getCell(c), {
+                    font: baseFont(12, true),
+                    fill: sectionFill,
+                    border: allThinBorder,
+                    alignment: centerAlign(),
+                    numFmt: (c >= 7 && c <= 9) ? currencyFmt : undefined
+                });
+            }
+
+            const spHeaderNum = subtotalRowNum + 1;
+            const spHeader = ws.getRow(spHeaderNum);
+            spHeader.height = 21;
+            spHeader.getCell(1).value = '特殊情形(自行填寫)';
+            spHeader.getCell(3).value = '事由';
+            spHeader.getCell(7).value = '核定差旅費';
+            spHeader.getCell(8).value = '差旅費(免稅)';
+            spHeader.getCell(9).value = '加班費(免稅)';
+            spHeader.getCell(10).value = '單程/雙程';
+            spHeader.getCell(11).value = '加場次';
+            ws.mergeCells(`C${spHeaderNum}:E${spHeaderNum}`);
+            for (let c = 1; c <= 11; c++) {
+                applyStyle(spHeader.getCell(c), {
+                    font: baseFont(12, true),
+                    fill: headerFill,
+                    border: allThinBorder,
+                    alignment: c === 1 ? leftAlign() : centerAlign()
+                });
+            }
+
+            const isDocChecked = applicantDocFeeEnabled[app] !== false;
+            const docFee = isDocChecked ? defaultDocFee : 0;
+            const spStartNum = spHeaderNum + 1;
+            const spEndNum = spStartNum + 4;
+
+            for (let s = 0; s < 5; s++) {
+                const rNum = spStartNum + s;
+                const sRow = ws.getRow(rNum);
+                sRow.height = 20;
+                sRow.getCell(1).value = s + 1;
+                if (s === 0 && docFee > 0) {
+                    sRow.getCell(2).value = todayStr;
+                    sRow.getCell(3).value = '文件寄送費';
+                    sRow.getCell(7).value = docFee;
+                    sRow.getCell(8).value = docFee;
+                    sRow.getCell(9).value = 0;
+                }
+                ws.mergeCells(`C${rNum}:E${rNum}`);
+                for (let c = 1; c <= 11; c++) {
+                    applyStyle(sRow.getCell(c), {
+                        font: baseFont(12),
+                        border: allThinBorder,
+                        alignment: c === 3 ? leftAlign() : centerAlign(),
+                        numFmt: (c >= 7 && c <= 9) ? currencyFmt : undefined
+                    });
+                }
+            }
+
+            const totalRowNum = spEndNum + 1;
+            const tRow = ws.getRow(totalRowNum);
+            tRow.height = 24;
+            tRow.getCell(1).value = '總計';
+            ws.mergeCells(`A${totalRowNum}:E${totalRowNum}`);
+            tRow.getCell(7).value = { formula: `SUM(G${subtotalRowNum},G${spStartNum}:G${spEndNum})` };
+            tRow.getCell(8).value = { formula: `SUM(H${subtotalRowNum},H${spStartNum}:H${spEndNum})` };
+            tRow.getCell(9).value = { formula: `SUM(I${subtotalRowNum},I${spStartNum}:I${spEndNum})` };
+            for (let c = 1; c <= 11; c++) {
+                applyStyle(tRow.getCell(c), {
+                    font: baseFont(c <= 5 ? 14 : 12, true),
+                    fill: totalFill,
+                    border: allThinBorder,
+                    alignment: centerAlign(),
+                    numFmt: (c >= 7 && c <= 9) ? currencyFmt : undefined
+                });
+            }
+
+            const signHeaderNum = totalRowNum + 2;
+            const signBoxStart = signHeaderNum + 1;
+            const signBoxEnd = signHeaderNum + 4;
+
+            const signHeaderRow = ws.getRow(signHeaderNum);
+            signHeaderRow.height = 22;
+            const signGroups = [
+                { label: '副總', s: 1, e: 3 },
+                { label: '主管', s: 4, e: 5 },
+                { label: '初審', s: 7, e: 8 },
+                { label: '申請人', s: 9, e: 11 }
+            ];
+            signGroups.forEach(g => {
+                ws.mergeCells(signHeaderNum, g.s, signHeaderNum, g.e);
+                const hc = ws.getCell(signHeaderNum, g.s);
+                hc.value = g.label;
+                applyStyle(hc, { font: baseFont(12, true), fill: sectionFill, alignment: centerAlign() });
+                for (let c = g.s; c <= g.e; c++) ws.getCell(signHeaderNum, c).border = allThinBorder;
+
+                ws.mergeCells(signBoxStart, g.s, signBoxEnd, g.e);
+                for (let r = signBoxStart; r <= signBoxEnd; r++) {
+                    ws.getRow(r).height = 20;
+                    for (let c = g.s; c <= g.e; c++) {
+                        ws.getCell(r, c).border = allThinBorder;
+                    }
+                }
+            });
+        });
+
+        // 4. 最後一頁：【每日行程明細】備查
+        const wsDaily = wb.addWorksheet('每日行程明細');
+        wsDaily.columns = [
+            { width: 13 }, { width: 11 }, { width: 42 }, { width: 9 }, { width: 9 }, { width: 9 },
+            { width: 12 }, { width: 11 }, { width: 11 }, { width: 12 }, { width: 12 }, { width: 12 }
+        ];
+        const dHeader = wsDaily.getRow(1);
+        dHeader.values = ['日期', '當日共乘數', '廠商清單', '總場數', '相鄰扣除', '有效加場', '最高基礎費', '加場總額', '出勤人員', '基礎費領取', '加場費領取', '當日小計'];
+        dHeader.height = 22;
+        for (let c = 1; c <= 12; c++) {
+            applyStyle(dHeader.getCell(c), { font: baseFont(11, true), fill: headerFill, border: allThinBorder, alignment: centerAlign() });
+        }
+        dailyRows.forEach((vals, idx) => {
+            const r = wsDaily.getRow(idx + 2);
+            r.values = vals;
+            r.height = 20;
+            for (let c = 1; c <= 12; c++) {
+                applyStyle(r.getCell(c), {
+                    font: baseFont(11),
+                    border: allThinBorder,
+                    alignment: c === 3 ? leftAlign(true) : centerAlign(),
+                    numFmt: c === 12 ? currencyFmt : undefined
+                });
+            }
+        });
+
+        const buffer = await wb.xlsx.writeBuffer();
+        const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${projName}_${todayStr}.xlsx`;
+        a.click();
+        URL.revokeObjectURL(url);
     }
 
     function addApplicant(nameOverride, skipRecalc = false) {
@@ -1406,7 +1721,7 @@
     }
 
     function fillSampleParseText() {
-        const sample = `10/19 張榮村、林哲生：信捷、宏泰、萬新\n10/20 張榮村、張浩熏：發輝、炬田、建新、大輝\n10/21 林哲生、于鈞杰：艾沙、瑞明、三億企業社`;
+        const sample = `10/19 張榮村、林哲生：信捷、宏泰、萬新\n10/20 張榮村、張浩熏：發輝、炬田、建新、大輝\n10/21 林哲生、于鈞杰：艾沙、永欣、正盛`;
         document.getElementById('smartParseTextarea').value = sample;
     }
 
@@ -1956,7 +2271,7 @@
 
     function exportSystemConfigJSON() {
         const config = {
-            version: "1.2",
+            version: "1.1.4",
             exportedAt: new Date().toISOString(),
             vendorsDB: vendorsDB,
             applicantsDB: applicantsDB,
